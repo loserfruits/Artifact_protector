@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pyramid Explorer — Command Center</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Cinzel:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --gold:    #c8a84b;
+    --gold2:   #e8c96a;
+    --amber:   #ff9800;
+    --dark:    #0a0804;
+    --surface: #12100a;
+    --panel:   #1a1610;
+    --border:  #3a2e1a;
+    --text:    #e8dcc8;
+    --muted:   #7a6a50;
+    --danger:  #e53935;
+    --safe:    #43a047;
+    --r: 6px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--dark);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.18) 2px,rgba(0,0,0,0.18) 4px);
+    pointer-events: none;
+    z-index: 9999;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 24px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo { font-family: 'Cinzel', serif; font-size: 18px; font-weight: 700; color: var(--gold2); letter-spacing: 3px; text-transform: uppercase; }
+  .logo span { color: var(--muted); font-size: 11px; display: block; letter-spacing: 4px; }
+  .status-bar { display: flex; gap: 20px; align-items: center; }
+  .status-pill { display: flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 20px; font-size: 11px; color: var(--muted); }
+  .status-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); transition: background .3s; }
+  .status-pill.connected .dot { background: var(--safe); }
+  .status-pill.connected { color: var(--text); border-color: var(--safe); }
+  #connect-bar { display: flex; gap: 8px; align-items: center; padding: 10px 24px; background: #0e0c08; border-bottom: 1px solid var(--border); }
+  #connect-bar label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  #ip-input, #port-input { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-family: 'Share Tech Mono', monospace; padding: 5px 10px; border-radius: var(--r); font-size: 12px; outline: none; }
+  #ip-input { width: 180px; }
+  #port-input { width: 60px; }
+  #ip-input:focus, #port-input:focus { border-color: var(--gold); }
+  button { font-family: 'Share Tech Mono', monospace; cursor: pointer; border-radius: var(--r); border: 1px solid var(--border); background: var(--panel); color: var(--text); padding: 5px 14px; font-size: 12px; transition: all .15s; }
+  button:hover { border-color: var(--gold); color: var(--gold2); }
+  button.primary { background: var(--gold); color: var(--dark); border-color: var(--gold); font-weight: 700; }
+  button.primary:hover { background: var(--gold2); }
+  button.danger { border-color: var(--danger); color: var(--danger); }
+  button.danger:hover { background: var(--danger); color: #fff; }
+  main { display: grid; grid-template-columns: 1fr 2fr 1fr; grid-template-rows: auto auto; gap: 12px; padding: 16px 24px; max-width: 1400px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
+  .panel-header { background: #100e08; padding: 8px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .panel-title { font-family: 'Cinzel', serif; font-size: 11px; letter-spacing: 3px; color: var(--gold); text-transform: uppercase; }
+  .panel-badge { font-size: 10px; color: var(--muted); border: 1px solid var(--border); padding: 2px 8px; border-radius: 10px; }
+  .panel-body { padding: 14px; }
+  #cam-panel { grid-column: 2; grid-row: 1 / 3; }
+  #cam-frame { width: 100%; aspect-ratio: 16/9; background: #000; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+  #cam-feed { width: 100%; height: 100%; object-fit: cover; display: none; }
+  #cam-placeholder { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--muted); }
+  .cam-icon { font-size: 40px; opacity: .3; }
+  #cam-overlay { position: absolute; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+  .cam-badge { background: rgba(0,0,0,.7); border: 1px solid var(--border); padding: 2px 8px; font-size: 10px; color: var(--gold); border-radius: 3px; letter-spacing: 1px; }
+  #cam-crosshair { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  #cam-crosshair svg { opacity: .25; }
+  .cam-controls { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); align-items: center; }
+  #cam-url-input { flex: 1; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-family: 'Share Tech Mono', monospace; padding: 5px 10px; border-radius: var(--r); font-size: 11px; outline: none; }
+  #cam-url-input:focus { border-color: var(--gold); }
+  .dpad { display: grid; grid-template-areas: ". U ." "L C R" ". D ."; gap: 4px; justify-content: center; margin-bottom: 12px; }
+  .dpad-btn { width: 52px; height: 52px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); display: flex; align-items: center; justify-content: center; font-size: 18px; cursor: pointer; user-select: none; transition: all .1s; position: relative; }
+  .dpad-btn:active, .dpad-btn.active { background: var(--gold); color: var(--dark); border-color: var(--gold2); transform: scale(.94); }
+  .dpad-btn .key-hint { position: absolute; bottom: 2px; right: 4px; font-size: 9px; color: var(--muted); }
+  .dpad-btn.active .key-hint { color: var(--dark); }
+  #dU { grid-area: U; } #dL { grid-area: L; } #dC { grid-area: C; font-size: 11px; } #dR { grid-area: R; } #dD { grid-area: D; }
+  .arm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .arm-section { margin-bottom: 14px; }
+  .arm-section-label { font-size: 10px; color: var(--gold); letter-spacing: 2px; margin-bottom: 6px; text-transform: uppercase; }
+  .ctrl-btn { padding: 9px 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); text-align: center; cursor: pointer; font-size: 11px; user-select: none; transition: all .1s; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .ctrl-btn .icon { font-size: 16px; }
+  .ctrl-btn .label { color: var(--muted); font-size: 10px; }
+  .ctrl-btn .key { font-size: 9px; color: var(--border); }
+  .ctrl-btn:active, .ctrl-btn.active { background: #2a1f0a; border-color: var(--amber); color: var(--amber); }
+  .ctrl-btn.claw-open:active, .ctrl-btn.claw-open.active { border-color: var(--safe); color: var(--safe); background: #081a0a; }
+  .ctrl-btn.claw-close:active, .ctrl-btn.claw-close.active { border-color: var(--danger); color: var(--danger); background: #1a0808; }
+  .sensor-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .sensor-row:last-child { border-bottom: none; }
+  .sensor-name { color: var(--muted); font-size: 11px; }
+  .sensor-val { font-size: 16px; color: var(--gold2); font-weight: bold; }
+  .sensor-unit { font-size: 10px; color: var(--muted); }
+  .dist-bar { height: 4px; background: var(--border); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+  .dist-bar-fill { height: 100%; background: var(--gold); border-radius: 2px; transition: width .3s; width: 50%; }
+  #log-panel { grid-column: 1 / -1; }
+  #log-box { height: 90px; overflow-y: auto; font-size: 11px; color: var(--muted); padding: 8px; background: #0a0804; }
+  .log-entry { padding: 1px 0; }
+  .log-entry .ts { color: var(--border); }
+  .log-entry .msg { color: var(--text); }
+  .log-entry.warn .msg { color: var(--amber); }
+  .log-entry.error .msg { color: var(--danger); }
+  .log-entry.ok .msg { color: var(--safe); }
+  #keymap { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; }
+  .km-item { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--muted); }
+  .km-key { background: var(--surface); border: 1px solid var(--border); padding: 1px 6px; border-radius: 3px; color: var(--text); font-size: 10px; min-width: 20px; text-align: center; }
+  #estop { width: 100%; padding: 14px; font-family: 'Cinzel', serif; font-size: 15px; letter-spacing: 4px; background: #1a0808; border: 2px solid var(--danger); color: var(--danger); border-radius: var(--r); cursor: pointer; text-transform: uppercase; transition: all .15s; }
+  #estop:hover { background: var(--danger); color: #fff; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } #cam-panel { grid-column: 1; grid-row: auto; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Pyramid Explorer<span>4-SENSE COMMAND CENTER</span></div>
+  <div class="status-bar">
+    <div class="status-pill" id="ws-status"><div class="dot"></div><span id="ws-label">DISCONNECTED</span></div>
+    <div class="status-pill" id="bot-status"><div class="dot"></div><span id="bot-label">ROBOT OFFLINE</span></div>
+  </div>
+</header>
+
+<div id="connect-bar">
+  <label>EV3 IP:</label>
+  <input id="ip-input" type="text" value="192.168.0.101" placeholder="192.168.x.x" />
+  <label style="margin-left:8px">Port:</label>
+  <input id="port-input" type="text" value="8765" />
+  <button class="primary" onclick="connectWS()">CONNECT</button>
+  <button class="danger" onclick="disconnectWS()">DISCONNECT</button>
+  <div style="flex:1"></div>
+  <button onclick="sendCmd('stop')">ALL STOP</button>
+</div>
+
+<main>
+  <div style="display:flex;flex-direction:column;gap:12px;">
+    <div class="panel">
+      <div class="panel-header"><span class="panel-title">Movement</span><span class="panel-badge">WASD</span></div>
+      <div class="panel-body">
+        <div class="dpad">
+          <div class="dpad-btn" id="dU" data-cmd="w" onmousedown="btnDown('w')" onmouseup="btnUp('w','stop')" ontouchstart="btnDown('w')" ontouchend="btnUp('w','stop')">&#9650;<span class="key-hint">W</span></div>
+          <div class="dpad-btn" id="dL" data-cmd="a" onmousedown="btnDown('a')" onmouseup="btnUp('a','stop')" ontouchstart="btnDown('a')" ontouchend="btnUp('a','stop')">&#9664;<span class="key-hint">A</span></div>
+          <div class="dpad-btn" id="dC" onclick="sendCmd('stop')">STOP<span class="key-hint" style="position:static;font-size:9px">SPC</span></div>
+          <div class="dpad-btn" id="dR" data-cmd="d" onmousedown="btnDown('d')" onmouseup="btnUp('d','stop')" ontouchstart="btnDown('d')" ontouchend="btnUp('d','stop')">&#9654;<span class="key-hint">D</span></div>
+          <div class="dpad-btn" id="dD" data-cmd="s" onmousedown="btnDown('s')" onmouseup="btnUp('s','stop')" ontouchstart="btnDown('s')" ontouchend="btnUp('s','stop')">&#9660;<span class="key-hint">S</span></div>
+        </div>
+        <button id="estop" onclick="sendCmd('stop')">EMERGENCY STOP</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-header"><span class="panel-title">Sensors</span><span class="panel-badge">LIVE</span></div>
+      <div class="panel-body">
+        <div class="sensor-row">
+          <span class="sensor-name">ULTRASONIC</span>
+          <div style="text-align:right"><span class="sensor-val" id="dist-val">--</span><span class="sensor-unit"> cm</span></div>
+        </div>
+        <div class="dist-bar"><div class="dist-bar-fill" id="dist-bar"></div></div>
+        <div class="sensor-row" style="margin-top:8px"><span class="sensor-name">COLOR SENSOR</span><span class="sensor-val" id="color-val">--</span></div>
+        <div class="sensor-row"><span class="sensor-name">ROBOT STATE</span><span class="sensor-val" id="robot-state-val" style="font-size:12px">--</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="cam-panel">
+    <div class="panel-header"><span class="panel-title">Vision — Phone Camera</span><span class="panel-badge" id="cam-status">NO SIGNAL</span></div>
+    <div id="cam-frame">
+      <img id="cam-feed" alt="Camera feed" />
+      <div id="cam-placeholder">
+        <div class="cam-icon">&#128247;</div>
+        <div style="font-size:12px">Camera feed not active</div>
+        <div style="font-size:10px;color:var(--muted)">Enter stream URL below and press Start</div>
+      </div>
+      <div id="cam-overlay">
+        <div class="cam-badge">LIVE</div>
+        <div class="cam-badge" id="cam-ts">00:00:00</div>
+      </div>
+      <div id="cam-crosshair">
+        <svg width="60" height="60" viewBox="0 0 60 60" fill="none" stroke="#c8a84b" stroke-width="1.5">
+          <circle cx="30" cy="30" r="12"/>
+          <line x1="30" y1="0" x2="30" y2="18"/>
+          <line x1="30" y1="42" x2="30" y2="60"/>
+          <line x1="0" y1="30" x2="18" y2="30"/>
+          <line x1="42" y1="30" x2="60" y2="30"/>
+        </svg>
+      </div>
+    </div>
+    <div class="cam-controls">
+      <label style="color:var(--muted);font-size:11px;white-space:nowrap">Stream URL:</label>
+      <input id="cam-url-input" type="text" value="http://192.168.0.100:8080/?action=stream" placeholder="http://phone-ip:8080/?action=stream" />
+      <button onclick="startCamera()">Start</button>
+      <button onclick="stopCamera()">Stop</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><span class="panel-title">Grabber Arm</span><span class="panel-badge">6 MOTORS</span></div>
+    <div class="panel-body">
+      <div class="arm-section">
+        <div class="arm-section-label">Arm Direction (Rotate)</div>
+        <div class="arm-grid">
+          <div class="ctrl-btn" data-cmd="q" onmousedown="btnDown('q')" onmouseup="btnUp('q','arm_rot_stop')" ontouchstart="btnDown('q')" ontouchend="btnUp('q','arm_rot_stop')"><span class="icon">&#8635;</span><span class="label">Rotate L</span><span class="key">Q</span></div>
+          <div class="ctrl-btn" data-cmd="e" onmousedown="btnDown('e')" onmouseup="btnUp('e','arm_rot_stop')" ontouchstart="btnDown('e')" ontouchend="btnUp('e','arm_rot_stop')"><span class="icon">&#8634;</span><span class="label">Rotate R</span><span class="key">E</span></div>
+        </div>
+      </div>
+      <div class="arm-section">
+        <div class="arm-section-label">Lower Boom</div>
+        <div class="arm-grid">
+          <div class="ctrl-btn" data-cmd="r" onmousedown="btnDown('r')" onmouseup="btnUp('r','arm_low_stop')" ontouchstart="btnDown('r')" ontouchend="btnUp('r','arm_low_stop')"><span class="icon">&#11014;</span><span class="label">Lift</span><span class="key">R</span></div>
+          <div class="ctrl-btn" data-cmd="f" onmousedown="btnDown('f')" onmouseup="btnUp('f','arm_low_stop')" ontouchstart="btnDown('f')" ontouchend="btnUp('f','arm_low_stop')"><span class="icon">&#11015;</span><span class="label">Lower</span><span class="key">F</span></div>
+        </div>
+      </div>
+      <div class="arm-section">
+        <div class="arm-section-label">Upper Boom</div>
+        <div class="arm-grid">
+          <div class="ctrl-btn" data-cmd="t" onmousedown="btnDown('t')" onmouseup="btnUp('t','arm_up_stop')" ontouchstart="btnDown('t')" ontouchend="btnUp('t','arm_up_stop')"><span class="icon">&#8599;</span><span class="label">Extend</span><span class="key">T</span></div>
+          <div class="ctrl-btn" data-cmd="g" onmousedown="btnDown('g')" onmouseup="btnUp('g','arm_up_stop')" ontouchstart="btnDown('g')" ontouchend="btnUp('g','arm_up_stop')"><span class="icon">&#8601;</span><span class="label">Retract</span><span class="key">G</span></div>
+        </div>
+      </div>
+      <div class="arm-section">
+        <div class="arm-section-label">Horizontal Claw</div>
+        <div class="arm-grid">
+          <div class="ctrl-btn claw-open" onclick="sendCmd('z')"><span class="icon">&#8592;&#8594;</span><span class="label">Open</span><span class="key">Z</span></div>
+          <div class="ctrl-btn claw-close" onclick="sendCmd('x')"><span class="icon">&#8594;&#8592;</span><span class="label">Close / Grab</span><span class="key">X</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="log-panel">
+    <div class="panel-header">
+      <span class="panel-title">Key Map &amp; Event Log</span>
+      <button style="font-size:10px;padding:2px 8px" onclick="clearLog()">Clear</button>
+    </div>
+    <div id="keymap">
+      <span class="km-item"><span class="km-key">W</span>Forward</span>
+      <span class="km-item"><span class="km-key">S</span>Backward</span>
+      <span class="km-item"><span class="km-key">A</span>Turn L</span>
+      <span class="km-item"><span class="km-key">D</span>Turn R</span>
+      <span class="km-item"><span class="km-key">SPC</span>Stop</span>
+      <span class="km-item" style="margin-left:12px"><span class="km-key">Q</span>Arm Rotate L</span>
+      <span class="km-item"><span class="km-key">E</span>Arm Rotate R</span>
+      <span class="km-item"><span class="km-key">R</span>Boom Up</span>
+      <span class="km-item"><span class="km-key">F</span>Boom Down</span>
+      <span class="km-item"><span class="km-key">T</span>Extend</span>
+      <span class="km-item"><span class="km-key">G</span>Retract</span>
+      <span class="km-item" style="margin-left:12px"><span class="km-key">Z</span>Claw Open</span>
+      <span class="km-item"><span class="km-key">X</span>Claw Grab</span>
+      <span class="km-item"><span class="km-key">ESC</span>E-Stop</span>
+    </div>
+    <div id="log-box"></div>
+  </div>
+</main>
+
+<script>
+let ws = null;
+let pingInterval = null;
+const keyState = {};
+const holdTimers = {};
+
+function connectWS() {
+  const ip   = document.getElementById('ip-input').value.trim();
+  const port = document.getElementById('port-input').value.trim();
+  const url  = 'ws://' + ip + ':' + port;
+  log_entry('Connecting to ' + url + '...', 'warn');
+  try {
+    ws = new WebSocket(url);
+    ws.onopen = function() {
+      setConnected(true);
+      log_entry('Connected to ' + url, 'ok');
+      pingInterval = setInterval(function(){ sendRaw({cmd:'ping'}); }, 2000);
+    };
+    ws.onmessage = function(e) {
+      try { updateSensors(JSON.parse(e.data)); } catch(err) {}
+    };
+    ws.onerror  = function() { log_entry('WebSocket error', 'error'); };
+    ws.onclose  = function() {
+      setConnected(false);
+      log_entry('Disconnected', 'warn');
+      clearInterval(pingInterval);
+    };
+  } catch(err) {
+    log_entry('Failed: ' + err.message, 'error');
+  }
+}
+
+function disconnectWS() { if (ws) { ws.close(); ws = null; } }
+
+function setConnected(v) {
+  document.getElementById('ws-status').classList.toggle('connected', v);
+  document.getElementById('ws-label').textContent = v ? 'CONNECTED' : 'DISCONNECTED';
+  document.getElementById('bot-status').classList.toggle('connected', v);
+  document.getElementById('bot-label').textContent = v ? 'ROBOT ONLINE' : 'ROBOT OFFLINE';
+}
+
+function sendRaw(obj) {
+  if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(obj)); return true; }
+  return false;
+}
+
+function sendCmd(cmd) {
+  if (!sendRaw({cmd: cmd})) { log_entry('[SIM] cmd=' + cmd, 'warn'); }
+  else { log_entry('> ' + cmd); }
+}
+
+function btnDown(cmd) {
+  if (holdTimers[cmd]) return;
+  sendCmd(cmd);
+  holdTimers[cmd] = setInterval(function(){ sendCmd(cmd); }, 150);
+  document.querySelectorAll('[data-cmd="' + cmd + '"]').forEach(function(el){ el.classList.add('active'); });
+}
+
+function btnUp(cmd, stopCmd) {
+  clearInterval(holdTimers[cmd]); delete holdTimers[cmd];
+  sendCmd(stopCmd);
+  document.querySelectorAll('[data-cmd="' + cmd + '"]').forEach(function(el){ el.classList.remove('active'); });
+}
+
+var KEY_MAP = {
+  'w': {cmd:'w',  up:'stop'},
+  's': {cmd:'s',  up:'stop'},
+  'a': {cmd:'a',  up:'stop'},
+  'd': {cmd:'d',  up:'stop'},
+  'q': {cmd:'q',  up:'arm_rot_stop'},
+  'e': {cmd:'e',  up:'arm_rot_stop'},
+  'r': {cmd:'r',  up:'arm_low_stop'},
+  'f': {cmd:'f',  up:'arm_low_stop'},
+  't': {cmd:'t',  up:'arm_up_stop'},
+  'g': {cmd:'g',  up:'arm_up_stop'},
+  'z': {cmd:'z',  up:null},
+  'x': {cmd:'x',  up:null},
+};
+
+document.addEventListener('keydown', function(e) {
+  if (e.target.tagName === 'INPUT') return;
+  var k = e.key.toLowerCase();
+  if (k === ' ' || k === 'escape') {
+    e.preventDefault();
+    sendCmd('stop');
+    Object.keys(holdTimers).forEach(function(c){ clearInterval(holdTimers[c]); delete holdTimers[c]; });
+    document.querySelectorAll('.dpad-btn.active,.ctrl-btn.active').forEach(function(el){ el.classList.remove('active'); });
+    return;
+  }
+  if (KEY_MAP[k] && !keyState[k]) {
+    keyState[k] = true;
+    e.preventDefault();
+    var entry = KEY_MAP[k];
+    sendCmd(entry.cmd);
+    if (entry.up) { holdTimers[k] = setInterval(function(){ sendCmd(entry.cmd); }, 150); }
+    document.querySelectorAll('[data-cmd="' + k + '"]').forEach(function(el){ el.classList.add('active'); });
+  }
+});
+
+document.addEventListener('keyup', function(e) {
+  if (e.target.tagName === 'INPUT') return;
+  var k = e.key.toLowerCase();
+  if (KEY_MAP[k] && keyState[k]) {
+    keyState[k] = false;
+    clearInterval(holdTimers[k]); delete holdTimers[k];
+    var entry = KEY_MAP[k];
+    if (entry.up) sendCmd(entry.up);
+    document.querySelectorAll('[data-cmd="' + k + '"]').forEach(function(el){ el.classList.remove('active'); });
+  }
+});
+
+function updateSensors(d) {
+  if (d.distance_cm !== undefined) {
+    document.getElementById('dist-val').textContent = d.distance_cm;
+    var pct = Math.min(100, (d.distance_cm / 200) * 100);
+    var bar = document.getElementById('dist-bar');
+    bar.style.width = pct + '%';
+    bar.style.background = d.distance_cm < 20 ? '#e53935' : d.distance_cm < 50 ? '#ff9800' : '#c8a84b';
+  }
+  if (d.color) document.getElementById('color-val').textContent = d.color.toUpperCase();
+  var stateEl = document.getElementById('robot-state-val');
+  stateEl.textContent = d.connected ? 'ACTIVE' : 'IDLE';
+  stateEl.style.color = d.connected ? 'var(--safe)' : 'var(--muted)';
+}
+
+function startCamera() {
+  var url = document.getElementById('cam-url-input').value.trim();
+  var feed = document.getElementById('cam-feed');
+  document.getElementById('cam-placeholder').style.display = 'none';
+  feed.src = url;
+  feed.style.display = 'block';
+  var badge = document.getElementById('cam-status');
+  badge.textContent = 'STREAMING';
+  badge.style.color = 'var(--safe)';
+  log_entry('Camera stream: ' + url, 'ok');
+  feed.onerror = function() {
+    badge.textContent = 'ERROR';
+    badge.style.color = 'var(--danger)';
+    log_entry('Camera error — check phone IP and IP Webcam / DroidCam app', 'error');
+  };
+}
+
+function stopCamera() {
+  var feed = document.getElementById('cam-feed');
+  feed.src = ''; feed.style.display = 'none';
+  document.getElementById('cam-placeholder').style.display = 'flex';
+  var badge = document.getElementById('cam-status');
+  badge.textContent = 'NO SIGNAL'; badge.style.color = '';
+  log_entry('Camera stopped');
+}
+
+setInterval(function() {
+  document.getElementById('cam-ts').textContent = new Date().toTimeString().slice(0,8);
+}, 1000);
+
+var logEntries = [];
+function log_entry(msg, type) {
+  type = type || '';
+  var ts = new Date().toTimeString().slice(0,8);
+  logEntries.unshift({ts: ts, msg: msg, type: type});
+  if (logEntries.length > 60) logEntries.pop();
+  var box = document.getElementById('log-box');
+  box.innerHTML = logEntries.map(function(e){
+    return '<div class="log-entry ' + e.type + '"><span class="ts">[' + e.ts + ']</span><span class="msg"> ' + e.msg + '</span></div>';
+  }).join('');
+}
+
+function clearLog() { logEntries = []; document.getElementById('log-box').innerHTML = ''; }
+
+log_entry('Pyramid Explorer dashboard ready', 'ok');
+log_entry('Enter EV3 IP above and click CONNECT', 'warn');
+log_entry('Phone camera: use IP Webcam (Android) or EpocCam (iPhone)');
+</script>
+</body>
+</html>
